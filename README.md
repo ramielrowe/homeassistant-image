@@ -1,4 +1,4 @@
-# Home Assistant with OIDC
+# Home Assistant with OIDC and HACS
 
 Extends the official Home Assistant Container for `linux/amd64` and `linux/arm64`.
 Pinned upstreams:
@@ -7,20 +7,24 @@ Pinned upstreams:
 | --- | --- |
 | Home Assistant | `2026.10.0`, multi-platform digest in `Dockerfile` |
 | [hass-oidc-auth](https://github.com/christiaangoossens/hass-oidc-auth/releases/tag/v1.2.1) | `v1.2.1`, release ZIP SHA-256 in `Dockerfile` |
+| [HACS](https://github.com/hacs/integration/releases/tag/2.0.5) | `2.0.5`, release ZIP SHA-256 in `Dockerfile` |
 
 The integration's [HACS metadata](https://github.com/christiaangoossens/hass-oidc-auth/blob/v1.2.1/hacs.json)
 requires HA >= 2025.11. Its [manifest](https://github.com/christiaangoossens/hass-oidc-auth/blob/v1.2.1/custom_components/auth_oidc/manifest.json)
 requires `aiofiles`, `jinja2`, and `joserfc`. The pinned base already installs these
 at `25.1.0`, `3.1.6`, and `1.7.5`; the build checks their versions and imports.
 The release ZIP contains compiled CSS/JS; a raw source checkout is insufficient.
-No HACS installation is needed.
+HACS requires HA >= 2024.4.1 and `aiogithubapi>=22.10.1`; the base includes
+`aiogithubapi==26.0.0`, verified at build time. Its release ZIP includes the HACS
+frontend. Both integrations are preinstalled; no download script is needed.
 
-The component lives at `/opt/hass-oidc-auth/auth_oidc` in the image. The official
-`/init` runs our hook before Home Assistant, copying it into
-`/config/custom_components/auth_oidc` **after the persistent volume is mounted**.
-This directory is image-managed and replaced on each start, including removal of
-stale files. Do not edit it or update it through HACS. Other components and
-configuration remain intact. `/config` must be writable; do not override `/init`
+Components live at `/opt/hass-oidc-auth/auth_oidc` and `/opt/hacs/hacs` in the image.
+The official `/init` runs our hook before Home Assistant, copying them into
+`/config/custom_components/{auth_oidc,hacs}` **after the persistent volume is mounted**.
+Both directories are image-managed and replaced on each start, including removal
+of stale files. Update OIDC and HACS through image version updates, not HACS's UI.
+HACS's `.storage` settings, `www/community` downloads, and other custom components
+remain intact. `/config` must be writable; do not override `/init`
 or run multiple HA instances against the same volume. Symlinks in the managed
 component path are rejected.
 
@@ -85,6 +89,13 @@ runtime through Settings → Devices & Services → Add Integration → OpenID
 Connect/SSO Authentication, or follow the upstream
 [YAML guide](https://github.com/christiaangoossens/hass-oidc-auth/blob/v1.2.1/docs/configuration.md).
 
+To enable HACS, go to Settings → Devices & Services → Add Integration → HACS,
+acknowledge its prompts, and complete GitHub device authorization. Hard-refresh
+the browser if HACS is missing from the list. A GitHub account and outbound
+access to GitHub/HACS services are required; authorization and downloaded
+content stay in the persistent volume. See the
+[HACS setup guide](https://www.hacs.xyz/docs/use/configuration/basic/).
+
 ```sh
 docker run -d --name homeassistant --restart unless-stopped \
   -p 8123:8123 -v homeassistant-config:/config \
@@ -131,9 +142,10 @@ short-lived Actions `GITHUB_TOKEN` for Kubernetes. See
 
 1. Update the HA version and multi-platform index digest in `Dockerfile`
    (`docker buildx imagetools inspect ghcr.io/home-assistant/home-assistant:<version>`).
-2. Update the OIDC release URL and SHA-256; compare the downloaded ZIP checksum
-   with its GitHub release asset digest. Recheck `hacs.json`, `manifest.json`,
-   compiled frontend assets, and release notes for installation changes.
+2. Update the OIDC/HACS release URLs and SHA-256 checksums; compare against GitHub
+   release asset digests when available (HACS 2.0.5 has no published asset digest;
+   its pin was computed from the downloaded release ZIP). Recheck compatibility,
+   `manifest.json`, frontend assets, and release notes for installation changes.
 3. Update version assertions and dependency versions in
    `scripts/install-integration.py`, the smoke-test expectation, image labels,
    and this README. If the new base lacks a required dependency, explicitly pin
@@ -142,5 +154,5 @@ short-lived Actions `GITHUB_TOKEN` for Kubernetes. See
    smoke tests, merge, then create a new `vMAJOR.MINOR.PATCH` repository tag.
 
 The allowlisted `.dockerignore` keeps runtime files and credentials out of the
-build context. Upstream HA and OIDC retain their respective Apache-2.0 and MIT
-licenses.
+build context. Upstream HA retains its Apache-2.0 license; OIDC and HACS retain
+their MIT licenses, included in the image under their `/opt` directories.

@@ -1,0 +1,23 @@
+#!/usr/bin/with-contenv python3
+"""Install image-managed components after /config is mounted, before HA starts."""
+from pathlib import Path
+import shutil
+import tempfile
+
+parent = Path("/config/custom_components")
+sources = [Path("/opt/hass-oidc-auth/auth_oidc"), Path("/opt/hacs/hacs")]
+if parent.is_symlink() or any((parent / source.name).is_symlink() for source in sources):
+    raise RuntimeError("Refusing to overwrite a symlink in an image-managed component path")
+parent.mkdir(parents=True, exist_ok=True)
+for source in sources:
+    target = parent / source.name
+    stage = Path(tempfile.mkdtemp(prefix=f".{source.name}-", dir=parent))
+    try:
+        shutil.copytree(source, stage, dirs_exist_ok=True)
+        if target.exists():
+            shutil.rmtree(target)
+        stage.rename(target)
+    finally:
+        if stage.exists():
+            shutil.rmtree(stage)
+print("Installed image-managed auth_oidc and hacs into /config/custom_components", flush=True)

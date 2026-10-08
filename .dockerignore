@@ -1,6 +1,7 @@
 **
 !scripts/
 !scripts/install-integration.py
-!scripts/50-auth-oidc
+!scripts/50-custom-components
 !licenses/
 !licenses/hass-oidc-auth.LICENSE.md
+!licenses/hacs.LICENSE

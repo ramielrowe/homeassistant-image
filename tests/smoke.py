@@ -19,7 +19,7 @@ def docker(*args):
 
 def wait_for_hook():
     for _ in range(90):
-        if "Installed image-managed auth_oidc" in docker("logs", name):
+        if "Installed image-managed auth_oidc and hacs" in docker("logs", name):
             return
         if docker("inspect", "-f", "{{.State.Running}}", name) != "true":
             raise RuntimeError(docker("logs", name))
@@ -44,6 +44,17 @@ import homeassistant.components.http
 import custom_components.auth_oidc
 import custom_components.auth_oidc.provider
 import custom_components.auth_oidc.tools.oidc_client
+h = pathlib.Path('/config/custom_components/hacs')
+assert json.loads((h / 'manifest.json').read_text())['version'] == '2.0.5'
+assert any((h / 'hacs_frontend').rglob('*.js'))
+assert importlib.metadata.version('aiogithubapi') == '26.0.0'
+import custom_components.hacs
+import custom_components.hacs.config_flow
+storage = pathlib.Path('/config/.storage')
+storage.mkdir(exist_ok=True)
+(storage / 'hacs.test-preserve').write_text('hacs settings')
+pathlib.Path('/config/www/community/example').mkdir(parents=True)
+(h / 'obsolete.py').write_text('old')
 pathlib.Path('/config/keep.txt').write_text('persistent')
 pathlib.Path('/config/custom_components/other').mkdir()
 (p / 'obsolete.py').write_text('old')
@@ -58,6 +69,9 @@ from pathlib import Path
 assert Path('/config/keep.txt').read_text() == 'persistent'
 assert Path('/config/custom_components/other').is_dir()
 assert not Path('/config/custom_components/auth_oidc/obsolete.py').exists()
+assert not Path('/config/custom_components/hacs/obsolete.py').exists()
+assert Path('/config/.storage/hacs.test-preserve').read_text() == 'hacs settings'
+assert Path('/config/www/community/example').is_dir()
 """)
     print(f"PASS: {platform}: /init, volume installation, restart, stale-file cleanup")
 finally:
