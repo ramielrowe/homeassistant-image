@@ -1,0 +1,113 @@
+name: Container image
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          load: true
+          push: false
+          tags: ha-oidc:test
+      - name: Test mounted configuration and restart
+        run: python3 tests/smoke.py ha-oidc:test linux/${{ matrix.arch }}
+      - name: Test publication tag safeguards
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
+
+  publish:
+    if: github.event_name == 'push'
+    needs: validate
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: ghcr-publish-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare tags and preserve existing commit image
+        id: image
+        env:
+          REPOSITORY: ${{ github.repository }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          OWNER_TYPE: ${{ github.event.repository.owner.type }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${REPOSITORY,,}"
+          if [[ "$REF_TYPE" == tag ]]; then
+            [[ "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Use vMAJOR.MINOR.PATCH tags'; exit 1; }
+            alias="$REF_NAME"
+          else
+            alias=main
+          fi
+          echo "name=$image" >> "$GITHUB_OUTPUT"
+          echo "alias=$alias" >> "$GITHUB_OUTPUT"
+          python3 scripts/registry-tags.py
+      - name: Publish immutable commit image with attestations
+        if: steps.image.outputs.exists == 'false'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.image.outputs.name }}:sha-${{ github.sha }}
+          provenance: mode=max
+          sbom: true
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Promote commit image to main or version tag
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          ALIAS: ${{ steps.image.outputs.alias }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          digest=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$IMAGE:sha-$GITHUB_SHA" | jq -er '.digest')
+          if [[ "$ALIAS" != main ]]; then
+            if existing=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$IMAGE:$ALIAS" 2>/tmp/alias-error | jq -er '.digest'); then
+              [[ "$existing" == "$digest" ]] || { echo 'Refusing to overwrite an existing version tag'; exit 1; }
+              exit 0
+            elif ! grep -Eiq 'manifest unknown|not found' /tmp/alias-error; then
+              cat /tmp/alias-error >&2
+              exit 1
+            fi
+          fi
+          docker buildx imagetools create --tag "$IMAGE:$ALIAS" "$IMAGE@$digest"
+          echo "Published $IMAGE:$ALIAS ($digest)" >> "$GITHUB_STEP_SUMMARY"

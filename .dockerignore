@@ -1,0 +1,6 @@
+**
+!scripts/
+!scripts/install-integration.py
+!scripts/50-auth-oidc
+!licenses/
+!licenses/hass-oidc-auth.LICENSE.md
