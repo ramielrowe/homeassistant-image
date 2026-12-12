@@ -12,7 +12,7 @@ Pinned upstreams:
 The integration's [HACS metadata](https://github.com/christiaangoossens/hass-oidc-auth/blob/v1.2.1/hacs.json)
 requires HA >= 2025.11. Its [manifest](https://github.com/christiaangoossens/hass-oidc-auth/blob/v1.2.1/custom_components/auth_oidc/manifest.json)
 requires `aiofiles`, `jinja2`, and `joserfc`. The pinned base already installs these
-at `25.1.0`, `3.1.6`, and `1.7.5`; the build checks their versions and imports.
+at `25.1.0`, `3.1.6`, and `1.8.0`; the build checks their versions and imports.
 The release ZIP contains compiled CSS/JS; a raw source checkout is insufficient.
 HACS requires HA >= 2024.4.1 and `aiogithubapi>=22.10.1`; the base includes
 `aiogithubapi==26.0.0`, verified at build time. Its release ZIP includes the HACS

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import zipfile
 
-expected = {"aiofiles": "25.1.0", "jinja2": "3.1.6", "joserfc": "1.7.5"}
+expected = {"aiofiles": "25.1.0", "jinja2": "3.1.6", "joserfc": "1.8.0"}
 components = [
     ("auth_oidc", "1.2.1", "/opt/hass-oidc-auth/auth_oidc", set(expected)),
     ("hacs", "2.0.5", "/opt/hacs/hacs", {"aiogithubapi>=22.10.1"}),
