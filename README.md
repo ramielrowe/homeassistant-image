@@ -5,7 +5,7 @@ Pinned upstreams:
 
 | Upstream | Pin |
 | --- | --- |
-| Home Assistant | `2026.10.0`, multi-platform digest in `Dockerfile` |
+| Home Assistant | `2026.12.2`, multi-platform digest in `Dockerfile` |
 | [hass-oidc-auth](https://github.com/christiaangoossens/hass-oidc-auth/releases/tag/v1.2.1) | `v1.2.1`, release ZIP SHA-256 in `Dockerfile` |
 | [HACS](https://github.com/hacs/integration/releases/tag/2.0.5) | `2.0.5`, release ZIP SHA-256 in `Dockerfile` |
 
